@@ -1,5 +1,5 @@
 import { Plus_Jakarta_Sans, Noto_Sans_Tamil } from "next/font/google";
-import "./globals.css";
+import "../globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
