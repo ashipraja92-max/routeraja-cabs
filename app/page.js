@@ -1,386 +1,469 @@
 "use client";
-import { useState } from "react";
-import Script from "next/script";
 
-const CONTACT_INFO = {
-  phoneDisplay: "+91 93422 97626",
-  phoneClean: "919342297626",
-  whatsappClean: "919342297626",
-  email: "routeraja.cabs@gmail.com",
-  website: "https://routerajacabs.in",
-  websiteDisplay: "routerajacabs.in",
-};
-
-const CAR_RATES = {
-  Mini: { oneWay: 13, roundTrip: 13, bata: 400 },
-  Sedan: { oneWay: 15, roundTrip: 14, bata: 500 },
-  SUV: { oneWay: 20, roundTrip: 18, bata: 500 },
-  "Innova / Crysta": { oneWay: 22, roundTrip: 21, bata: 600 },
-  "Tempo Traveller": { oneWay: 25, roundTrip: 24, bata: 700 },
-};
+import React, { useState, useMemo } from "react";
 
 const POPULAR_ROUTES = [
-  { name: "Chennai to Madurai", km: 460, toll: 650 },
-  { name: "Chennai to Trichy", km: 330, toll: 450 },
-  { name: "Chennai to Coimbatore", km: 510, toll: 750 },
-  { name: "Chennai to Salem", km: 345, toll: 480 },
-  { name: "Chennai to Kumbakonam", km: 295, toll: 350 },
-  { name: "Chennai to Rameshwaram", km: 560, toll: 700 },
+  { label: "Chennai to Madurai", km: 460, toll: 650 },
+  { label: "Chennai to Trichy", km: 330, toll: 480 },
+  { label: "Chennai to Coimbatore", km: 510, toll: 720 },
+  { label: "Chennai to Salem", km: 345, toll: 480 },
+  { label: "Chennai to Kumbakonam", km: 295, toll: 420 },
+  { label: "Chennai to Rameshwaram", km: 560, toll: 780 },
 ];
 
+const CAR_RATES = {
+  Sedan: { perKm: 14, bata: 400 },
+  SUV: { perKm: 19, bata: 500 },
+};
+
 export default function HomePage() {
-  const [formData, setFormData] = useState({
-    name: "",
-    phone: "",
-    pickup: "",
-    drop: "",
-    distanceKm: 150,
-    estimatedToll: 250,
-    date: "",
-    time: "",
-    returnDate: "",
-    tripType: "One-Way Drop",
-    carType: "Sedan",
-  });
-  const [loadingPay, setLoadingPay] = useState(false);
+  const [pickup, setPickup] = useState("Chennai");
+  const [drop, setDrop] = useState("Madurai");
+  const [distance, setDistance] = useState(150);
+  const [tollgate, setTollgate] = useState(250);
+  const [tripType, setTripType] = useState("One-Way Drop");
+  const [carType, setCarType] = useState("Sedan");
+  const [pickupDate, setPickupDate] = useState("");
+  const [pickupTime, setPickupTime] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: name === "distanceKm" || name === "estimatedToll" ? Number(value) : value,
-    }));
+  const fareDetails = useMemo(() => {
+    const km = Math.max(10, Number(distance) || 0);
+    const toll = Math.max(0, Number(tollgate) || 0);
+    const rate = CAR_RATES[carType] || CAR_RATES.Sedan;
+
+    const effectiveKm = tripType === "Round Trip" ? km * 2 : km;
+    const days = tripType === "Round Trip" ? Math.max(1, Math.ceil(effectiveKm / 300)) : 1;
+
+    const baseFare = effectiveKm * rate.perKm;
+    const driverBata = days * rate.bata;
+    const totalFare = Math.round(baseFare + driverBata + toll);
+    const advanceAmount = Math.round(totalFare * 0.1);
+    const balanceAmount = Math.max(0, totalFare - advanceAmount);
+
+    return {
+      effectiveKm,
+      baseFare,
+      driverBata,
+      toll,
+      totalFare,
+      advanceAmount,
+      balanceAmount,
+    };
+  }, [distance, tollgate, tripType, carType]);
+
+  const handleRouteSelect = (route) => {
+    const [fromCity, toCity] = route.label.split(" to ");
+    setPickup(fromCity || "");
+    setDrop(toCity || "");
+    setDistance(route.km);
+    setTollgate(route.toll);
+    setStatusMsg("");
   };
 
-  // Live Fare Calculation
-  const rateInfo = CAR_RATES[formData.carType] || CAR_RATES.Sedan;
-  const isRoundTrip = formData.tripType === "Round Trip";
-  const effectiveKm = isRoundTrip ? Math.max(formData.distanceKm, 250) : formData.distanceKm;
-  const perKm = isRoundTrip ? rateInfo.roundTrip : rateInfo.oneWay;
-  const baseFare = Math.round(effectiveKm * perKm);
-  const driverBata = rateInfo.bata;
-  const tollAmount = Math.round(formData.estimatedToll || 0);
-  const totalFare = baseFare + driverBata + tollAmount;
-  const advanceAmount = Math.round(totalFare * 0.1);
+  const buildWhatsAppUrl = (paymentNote = "Advance Pending / Direct WhatsApp Booking") => {
+    const text = [
+      "🚖 *RouteRaja Cabs - New Booking*",
+      `• Name: ${customerName || "Not provided"}`,
+      `• Mobile: ${customerPhone || "Not provided"}`,
+      `• Pickup: ${pickup || "-"}`,
+      `• Drop: ${drop || "-"}`,
+      `• Trip Type: ${tripType}`,
+      `• Car Type: ${carType}`,
+      pickupDate ? `• Date: ${pickupDate}` : null,
+      pickupTime ? `• Time: ${pickupTime}` : null,
+      `• Distance: ${fareDetails.effectiveKm} km`,
+      `• Est. Tollgate: ₹${fareDetails.toll}`,
+      `• Driver Bata: ₹${fareDetails.driverBata}`,
+      `• *All-Inclusive Total: ₹${fareDetails.totalFare}*`,
+      `• *10% Advance: ₹${fareDetails.advanceAmount}*`,
+      `• Status: ${paymentNote}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
 
-  const openWhatsApp = (paymentId = "Pay at Pickup / Pending") => {
-    const lines = [
-      "🚕 *New Booking Confirmed — RouteRaja Cabs*",
-      `• *Name:* ${formData.name || "Customer"}`,
-      `• *Phone:* ${formData.phone || "Not shared"}`,
-      `• *Pickup:* ${formData.pickup}`,
-      `• *Drop:* ${formData.drop}`,
-      `• *Date & Time:* ${formData.date} | ${formData.time}`,
-      ...(isRoundTrip && formData.returnDate ? [`• *Return Date:* ${formData.returnDate}`] : []),
-      `• *Trip Type:* ${formData.tripType}`,
-      `• *Car Type:* ${formData.carType}`,
-      `• *Distance:* ${effectiveKm} KM`,
-      `• *Total Est. Fare:* ₹${totalFare} (Incl. Bata ₹${driverBata} + Toll ₹${tollAmount})`,
-      `• *10% Advance Paid:* ₹${advanceAmount}`,
-      `• *Payment Ref:* ${paymentId}`,
-      `• *Contact:* ${CONTACT_INFO.phoneDisplay} | ${CONTACT_INFO.email}`,
-      `📍 Sent from ${CONTACT_INFO.websiteDisplay}`,
-    ];
-    const url = `https://wa.me/${CONTACT_INFO.whatsappClean}?text=${encodeURIComponent(lines.join("\n"))}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    return `https://wa.me/919342297626?text=${encodeURIComponent(text)}`;
   };
 
-  const handleRazorpayPayment = async (e) => {
+  const handleBookingSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.pickup || !formData.drop || !formData.phone) {
-      alert("தயவுசெய்து Pickup, Drop மற்றும் Mobile Number-ஐ உள்ளிடவும்.");
+    setStatusMsg("");
+
+    if (!pickup.trim() || !drop.trim()) {
+      setStatusMsg("Please enter both Pickup and Drop locations.");
+      return;
+    }
+    if (!customerPhone.trim()) {
+      setStatusMsg("Please enter your mobile number.");
       return;
     }
 
-    setLoadingPay(true);
+    const razorpayKey = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+
+    if (!razorpayKey) {
+      window.open(buildWhatsAppUrl("Booked via WhatsApp (Razorpay keys pending)"), "_blank");
+      setStatusMsg("Booking details prepared for WhatsApp (9342297626).");
+      return;
+    }
+
     try {
       const res = await fetch("/api/razorpay", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: advanceAmount }),
+        body: JSON.stringify({ amount: fareDetails.advanceAmount }),
       });
-      const data = await res.json();
 
-      if (!data.orderId) {
-        openWhatsApp("Direct WhatsApp Booking");
-        setLoadingPay(false);
-        return;
+      const data = await res.json();
+      if (!res.ok || !data.orderId) {
+        throw new Error(data.error || "Order creation failed");
       }
 
-      const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
-        amount: data.amount,
-        currency: "INR",
-        name: "RouteRaja Cabs",
-        description: `10% Advance (${formData.carType} - ${effectiveKm} KM)`,
-        order_id: data.orderId,
-        handler: function (response) {
-          openWhatsApp(response.razorpay_payment_id);
-        },
-        prefill: {
-          name: formData.name,
-          contact: formData.phone,
-        },
-        theme: { color: "#eab308" },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.open();
+      if (typeof window !== "undefined" && window.Razorpay) {
+        const options = {
+          key: razorpayKey,
+          amount: data.amount,
+          currency: "INR",
+          name: "RouteRaja Cabs",
+          description: `10% Advance (${pickup} to ${drop})`,
+          order_id: data.orderId,
+          prefill: {
+            name: customerName,
+            contact: customerPhone,
+          },
+          handler: function (response) {
+            const waUrl = buildWhatsAppUrl(
+              `Paid 10% Advance (₹${fareDetails.advanceAmount}) | Payment ID: ${response.razorpay_payment_id}`
+            );
+            window.open(waUrl, "_blank");
+            setStatusMsg("Payment successful! Opening WhatsApp confirmation...");
+          },
+          theme: {
+            color: "#f59e0b",
+          },
+        };
+        const rzp = new window.Razorpay(options);
+        rzp.open();
+      } else {
+        window.open(buildWhatsAppUrl(), "_blank");
+      }
     } catch {
-      openWhatsApp("Direct WhatsApp Booking");
-    } finally {
-      setLoadingPay(false);
+      window.open(buildWhatsAppUrl("Fallback to WhatsApp Booking"), "_blank");
+      setStatusMsg("Opening WhatsApp booking directly.");
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      {process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID && (
+        <script src="https://checkout.razorpay.com/v1/checkout.js" async />
+      )}
 
-      {/* Header with Custom Logo */}
-      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+      {/* Header */}
+      <header className="bg-white text-slate-900 border-b border-slate-200 sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
               src="/logo.png"
               alt="RouteRaja Cabs"
-              className="h-12 w-auto object-contain rounded-lg"
+              className="w-12 h-12 rounded-lg object-contain border border-slate-200 bg-white"
             />
             <div>
-              <h1 className="font-bold text-lg leading-tight text-slate-900">RouteRaja Cabs</h1>
-              <p className="text-xs text-slate-500">Your Route. Your Journey. Our Service.</p>
+              <h1 className="text-lg sm:text-xl font-bold leading-tight text-slate-900">
+                RouteRaja Cabs
+              </h1>
+              <p className="text-xs text-slate-600">
+                Safe • Reliable • Transparent Outstation &amp; Drop Cabs
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <a
-              href={`https://wa.me/${CONTACT_INFO.whatsappClean}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-block bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3.5 py-2 rounded-lg text-sm transition"
-            >
-              WhatsApp
-            </a>
-            <a
-              href={`tel:${CONTACT_INFO.phoneClean}`}
-              className="bg-amber-500 hover:bg-amber-600 text-white font-semibold px-4 py-2 rounded-lg text-sm transition"
-            >
-              Call {CONTACT_INFO.phoneDisplay}
-            </a>
-          </div>
+
+          <a
+            href="tel:+919342297626"
+            className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs sm:text-sm px-3.5 py-2.5 rounded-lg whitespace-nowrap transition"
+          >
+            Call +91 93422 97626
+          </a>
         </div>
       </header>
 
-      {/* Main Booking & Live Fare Calculator */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-10 grid md:grid-cols-2 gap-8 items-start">
-        <form
-          onSubmit={handleRazorpayPayment}
-          className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4"
-        >
-          <h2 className="text-xl font-bold">Instant Cab Booking & Live Fare</h2>
-
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              name="pickup"
-              placeholder="Pickup Location *"
-              value={formData.pickup}
-              onChange={handleChange}
-              required
-              className="border p-2.5 rounded-lg text-sm w-full"
-            />
-            <input
-              name="drop"
-              placeholder="Drop Location *"
-              value={formData.drop}
-              onChange={handleChange}
-              required
-              className="border p-2.5 rounded-lg text-sm w-full"
-            />
+      {/* Main Content */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column: Booking Form */}
+        <section className="lg:col-span-7 bg-white text-slate-900 rounded-2xl p-5 sm:p-6 shadow-xl">
+          <div className="mb-5">
+            <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-amber-100 text-amber-900 px-2.5 py-1 rounded-full">
+              Instant Fare &amp; Booking
+            </span>
+            <h2 className="text-xl sm:text-2xl font-bold mt-2">
+              Instant Cab Booking &amp; Live Fare
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Enter your route and car type to calculate all-inclusive fare and pay just 10% advance.
+            </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-slate-500">Approx Distance (KM)</label>
-              <input
-                type="number"
-                name="distanceKm"
-                min="10"
-                value={formData.distanceKm}
-                onChange={handleChange}
-                className="border p-2.5 rounded-lg text-sm w-full"
-              />
+          <form onSubmit={handleBookingSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Pickup Location *
+                </label>
+                <input
+                  type="text"
+                  value={pickup}
+                  onChange={(e) => setPickup(e.target.value)}
+                  placeholder="e.g. Chennai"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Drop Location *
+                </label>
+                <input
+                  type="text"
+                  value={drop}
+                  onChange={(e) => setDrop(e.target.value)}
+                  placeholder="e.g. Madurai"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  required
+                />
+              </div>
             </div>
-            <div>
-              <label className="text-xs text-slate-500">Est. Tollgate (₹)</label>
-              <input
-                type="number"
-                name="estimatedToll"
-                min="0"
-                value={formData.estimatedToll}
-                onChange={handleChange}
-                className="border p-2.5 rounded-lg text-sm w-full"
-              />
-            </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              name="tripType"
-              value={formData.tripType}
-              onChange={handleChange}
-              className="border p-2.5 rounded-lg text-sm w-full"
-            >
-              <option value="One-Way Drop">One-Way Drop</option>
-              <option value="Round Trip">Round Trip (Min 250 KM)</option>
-            </select>
-            <select
-              name="carType"
-              value={formData.carType}
-              onChange={handleChange}
-              className="border p-2.5 rounded-lg text-sm w-full"
-            >
-              {Object.keys(CAR_RATES).map((car) => (
-                <option key={car} value={car}>
-                  {car}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Approx Distance (KM)
+                </label>
+                <input
+                  type="number"
+                  min="10"
+                  value={distance}
+                  onChange={(e) => setDistance(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              type="date"
-              name="date"
-              value={formData.date}
-              onChange={handleChange}
-              required
-              className="border p-2.5 rounded-lg text-sm w-full"
-            />
-            <input
-              type="time"
-              name="time"
-              value={formData.time}
-              onChange={handleChange}
-              required
-              className="border p-2.5 rounded-lg text-sm w-full"
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Est. Tollgate (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={tollgate}
+                  onChange={(e) => setTollgate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              name="name"
-              placeholder="Your Name"
-              value={formData.name}
-              onChange={handleChange}
-              className="border p-2.5 rounded-lg text-sm w-full"
-            />
-            <input
-              name="phone"
-              placeholder="Mobile Number *"
-              value={formData.phone}
-              onChange={handleChange}
-              required
-              className="border p-2.5 rounded-lg text-sm w-full"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loadingPay}
-            className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 rounded-xl transition cursor-pointer"
-          >
-            {loadingPay ? "Processing..." : `Pay 10% Advance (₹${advanceAmount}) & Book`}
-          </button>
-        </form>
-
-        {/* Live Fare Breakdown Card */}
-        <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-md space-y-4">
-          <h3 className="text-lg font-bold text-amber-400">Live Fare Estimate</h3>
-          <div className="space-y-2 text-sm border-b border-slate-700 pb-4">
-            <div className="flex justify-between">
-              <span>Vehicle & Trip</span>
-              <span>
-                {formData.carType} ({formData.tripType})
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>Effective Distance</span>
-              <span>
-                {effectiveKm} KM × ₹{perKm}/km
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>Base Fare</span>
-              <span>₹{baseFare}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Driver Bata</span>
-              <span>₹{driverBata}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Estimated Tollgate</span>
-              <span>₹{tollAmount}</span>
-            </div>
-          </div>
-          <div className="flex justify-between text-xl font-bold">
-            <span>All-Inclusive Total</span>
-            <span className="text-amber-400">₹{totalFare}</span>
-          </div>
-          <div className="bg-slate-800 p-3 rounded-lg flex justify-between items-center text-sm">
-            <span>10% Booking Advance</span>
-            <span className="font-bold text-green-400">₹{advanceAmount}</span>
-          </div>
-
-          {/* Quick Route Selectors */}
-          <div className="pt-2">
-            <p className="text-xs text-slate-400 mb-2">Quick Select Popular Routes:</p>
-            <div className="flex flex-wrap gap-2">
-              {POPULAR_ROUTES.map((r) => (
-                <button
-                  key={r.name}
-                  type="button"
-                  onClick={() =>
-                    setFormData((p) => ({
-                      ...p,
-                      pickup: "Chennai",
-                      drop: r.name.replace("Chennai to ", ""),
-                      distanceKm: r.km,
-                      estimatedToll: r.toll,
-                    }))
-                  }
-                  className="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-md border border-slate-700"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Trip Type
+                </label>
+                <select
+                  value={tripType}
+                  onChange={(e) => setTripType(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                 >
-                  {r.name} ({r.km} km)
+                  <option value="One-Way Drop">One-Way Drop</option>
+                  <option value="Round Trip">Round Trip</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Vehicle Type
+                </label>
+                <select
+                  value={carType}
+                  onChange={(e) => setCarType(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                >
+                  <option value="Sedan">Sedan (₹14/km)</option>
+                  <option value="SUV">SUV (₹19/km)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Pickup Date
+                </label>
+                <input
+                  type="date"
+                  value={pickupDate}
+                  onChange={(e) => setPickupDate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Pickup Time
+                </label>
+                <input
+                  type="time"
+                  value={pickupTime}
+                  onChange={(e) => setPickupTime(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Your Name
+                </label>
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Enter full name"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Mobile Number *
+                </label>
+                <input
+                  type="tel"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="10-digit mobile number"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  required
+                />
+              </div>
+            </div>
+
+            {statusMsg && (
+              <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                {statusMsg}
+              </p>
+            )}
+
+            <div className="pt-1 flex flex-col sm:flex-row gap-3">
+              <button
+                type="submit"
+                className="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 px-4 rounded-xl text-sm transition cursor-pointer"
+              >
+                Pay 10% Advance (₹{fareDetails.advanceAmount}) &amp; Book
+              </button>
+
+              <a
+                href={buildWhatsAppUrl("Quick WhatsApp Enquiry")}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl text-sm text-center transition"
+              >
+                WhatsApp Now
+              </a>
+            </div>
+          </form>
+        </section>
+
+        {/* Right Column: Fare Summary & Popular Routes */}
+        <aside className="lg:col-span-5 space-y-6">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+            <div className="flex items-baseline justify-between border-b border-slate-800 pb-4">
+              <div>
+                <p className="text-xs uppercase tracking-wider text-slate-400">
+                  All-Inclusive Total
+                </p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {pickup || "Pickup"} → {drop || "Drop"} ({fareDetails.effectiveKm} km)
+                </p>
+              </div>
+              <p className="text-3xl font-extrabold text-amber-400">
+                ₹{fareDetails.totalFare}
+              </p>
+            </div>
+
+            <div className="mt-4 space-y-2 text-sm">
+              <div className="flex justify-between text-slate-300">
+                <span>Base Fare ({carType})</span>
+                <span>₹{fareDetails.baseFare}</span>
+              </div>
+              <div className="flex justify-between text-slate-300">
+                <span>Driver Bata</span>
+                <span>₹{fareDetails.driverBata}</span>
+              </div>
+              <div className="flex justify-between text-slate-300">
+                <span>Est. Tollgate</span>
+                <span>₹{fareDetails.toll}</span>
+              </div>
+              <div className="flex justify-between items-center bg-slate-800/90 rounded-xl px-3.5 py-2.5 mt-3 border border-slate-700">
+                <span className="font-semibold text-white">10% Booking Advance</span>
+                <span className="text-lg font-bold text-emerald-400">
+                  ₹{fareDetails.advanceAmount}
+                </span>
+              </div>
+              <div className="flex justify-between text-xs text-slate-400 pt-1">
+                <span>Balance after trip</span>
+                <span>₹{fareDetails.balanceAmount}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+            <h3 className="text-base font-bold text-white mb-3">
+              Quick Select Popular Routes:
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {POPULAR_ROUTES.map((route) => (
+                <button
+                  key={route.label}
+                  type="button"
+                  onClick={() => handleRouteSelect(route)}
+                  className="text-left bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl px-3 py-2.5 transition cursor-pointer"
+                >
+                  <p className="text-xs font-semibold text-white">{route.label}</p>
+                  <p className="text-[11px] text-amber-400 mt-0.5">
+                    {route.km} km • Toll ~₹{route.toll}
+                  </p>
                 </button>
               ))}
             </div>
           </div>
-        </div>
+        </aside>
       </main>
 
-      {/* Footer with Contact Info */}
-      <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 px-4 py-6 text-sm">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* Footer */}
+      <footer className="bg-slate-900 border-t border-slate-800 text-slate-300 py-5 px-4 mt-6">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-center sm:text-left">
           <div>
-            <p className="font-semibold text-white">RouteRaja Cabs</p>
-            <p className="text-xs text-slate-400">
-              Phone / WhatsApp:{" "}
-              <a href={`tel:${CONTACT_INFO.phoneClean}`} className="underline hover:text-amber-400">
-                {CONTACT_INFO.phoneDisplay}
-              </a>{" "}
-              • Email:{" "}
-              <a href={`mailto:${CONTACT_INFO.email}`} className="underline hover:text-amber-400">
-                {CONTACT_INFO.email}
-              </a>
-            </p>
+            <span className="font-bold text-white">RouteRaja Cabs</span> • Phone / WhatsApp:{" "}
+            <a href="tel:+919342297626" className="text-amber-400 hover:underline">
+              +91 93422 97626
+            </a>
           </div>
-          <a
-            href={CONTACT_INFO.website}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-amber-400 hover:underline font-medium"
-          >
-            {CONTACT_INFO.websiteDisplay}
-          </a>
+          <div>
+            Email:{" "}
+            <a href="mailto:routeraja.cabs@gmail.com" className="hover:underline">
+              routeraja.cabs@gmail.com
+            </a>{" "}
+            •{" "}
+            <a
+              href="https://routerajacabs.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-amber-400 font-semibold hover:underline"
+            >
+              routerajacabs.in
+            </a>
+          </div>
         </div>
       </footer>
     </div>
