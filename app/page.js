@@ -2,89 +2,139 @@
 
 import React, { useState, useMemo } from "react";
 
-const POPULAR_ROUTES = [
-  { label: "Chennai to Madurai", km: 460, toll: 650 },
-  { label: "Chennai to Trichy", km: 330, toll: 480 },
-  { label: "Chennai to Coimbatore", km: 510, toll: 720 },
-  { label: "Chennai to Salem", km: 345, toll: 480 },
-  { label: "Chennai to Kumbakonam", km: 295, toll: 420 },
-  { label: "Chennai to Rameshwaram", km: 560, toll: 780 },
+const ROUTE_DATA = [
+  { from: "Chennai", to: "Madurai", km: 450, toll: 600 },
+  { from: "Chennai", to: "Trichy", km: 330, toll: 480 },
+  { from: "Chennai", to: "Coimbatore", km: 510, toll: 720 },
+  { from: "Chennai", to: "Salem", km: 345, toll: 480 },
+  { from: "Chennai", to: "Kumbakonam", km: 295, toll: 420 },
+  { from: "Chennai", to: "Rameshwaram", km: 560, toll: 780 },
+  { from: "Chennai", to: "Pondicherry", km: 155, toll: 180 },
+  { from: "Chennai", to: "Tirupati", km: 135, toll: 160 },
+  { from: "Madurai", to: "Chennai", km: 450, toll: 600 },
+  { from: "Trichy", to: "Chennai", km: 330, toll: 480 },
+  { from: "Coimbatore", to: "Chennai", km: 510, toll: 720 },
 ];
 
-const CAR_RATES = {
-  Sedan: { perKm: 14, bata: 400 },
-  SUV: { perKm: 19, bata: 500 },
+const CITY_LIST = [
+  "Chennai",
+  "Madurai",
+  "Trichy",
+  "Coimbatore",
+  "Salem",
+  "Kumbakonam",
+  "Rameshwaram",
+  "Pondicherry",
+  "Tirupati",
+];
+
+const VEHICLE_CATEGORIES = {
+  Sedan: { label: "Sedan (Dzire / Etios)", perKm: 14, bata: 400 },
+  SUV: { label: "SUV (Ertiga / Xylo)", perKm: 19, bata: 500 },
+  Innova: { label: "Innova / Crysta", perKm: 22, bata: 600 },
 };
+
+const PLATFORM_SERVICE_FEE = 100;
+const GST_ON_SERVICE = 50;
+const TOTAL_SERVICE_CHARGES = PLATFORM_SERVICE_FEE + GST_ON_SERVICE; // ₹150
+
+function findAutoRoute(pickupCity, dropCity) {
+  const p = (pickupCity || "").trim().toLowerCase();
+  const d = (dropCity || "").trim().toLowerCase();
+  if (!p || !d || p === d) return null;
+
+  const exact = ROUTE_DATA.find(
+    (item) => item.from.toLowerCase() === p && item.to.toLowerCase() === d
+  );
+  if (exact) return { km: exact.km, toll: exact.toll };
+
+  const reverse = ROUTE_DATA.find(
+    (item) => item.from.toLowerCase() === d && item.to.toLowerCase() === p
+  );
+  if (reverse) return { km: reverse.km, toll: reverse.toll };
+
+  return null;
+}
 
 export default function HomePage() {
   const [pickup, setPickup] = useState("Chennai");
   const [drop, setDrop] = useState("Madurai");
-  const [distance, setDistance] = useState(150);
-  const [tollgate, setTollgate] = useState(250);
+  const [distance, setDistance] = useState(450);
+  const [tollgate, setTollgate] = useState(600);
   const [tripType, setTripType] = useState("One-Way Drop");
-  const [carType, setCarType] = useState("Sedan");
+  const [vehicleCategory, setVehicleCategory] = useState("Sedan");
   const [pickupDate, setPickupDate] = useState("");
   const [pickupTime, setPickupTime] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  const fareDetails = useMemo(() => {
+  const applyLocationChange = (nextPickup, nextDrop) => {
+    setPickup(nextPickup);
+    setDrop(nextDrop);
+    const matched = findAutoRoute(nextPickup, nextDrop);
+    if (matched) {
+      setDistance(matched.km);
+      setTollgate(matched.toll);
+    }
+    setStatusMsg("");
+  };
+
+  const fareSummary = useMemo(() => {
     const km = Math.max(10, Number(distance) || 0);
     const toll = Math.max(0, Number(tollgate) || 0);
-    const rate = CAR_RATES[carType] || CAR_RATES.Sedan;
+    const vehicle = VEHICLE_CATEGORIES[vehicleCategory] || VEHICLE_CATEGORIES.Sedan;
 
     const effectiveKm = tripType === "Round Trip" ? km * 2 : km;
-    const days = tripType === "Round Trip" ? Math.max(1, Math.ceil(effectiveKm / 300)) : 1;
+    const days =
+      tripType === "Round Trip" ? Math.max(1, Math.ceil(effectiveKm / 300)) : 1;
 
-    const baseFare = effectiveKm * rate.perKm;
-    const driverBata = days * rate.bata;
-    const totalFare = Math.round(baseFare + driverBata + toll);
-    const advanceAmount = Math.round(totalFare * 0.1);
-    const balanceAmount = Math.max(0, totalFare - advanceAmount);
+    const baseFare = Math.round(effectiveKm * vehicle.perKm);
+    const driverBata = Math.round(days * vehicle.bata);
+    const totalAmount = Math.round(
+      baseFare + driverBata + toll + TOTAL_SERVICE_CHARGES
+    );
+    const advanceAmount = Math.round(totalAmount * 0.1);
+    const balanceAmount = Math.max(0, totalAmount - advanceAmount);
 
     return {
       effectiveKm,
       baseFare,
       driverBata,
       toll,
-      totalFare,
+      platformFee: PLATFORM_SERVICE_FEE,
+      gstFee: GST_ON_SERVICE,
+      serviceCharges: TOTAL_SERVICE_CHARGES,
+      totalAmount,
       advanceAmount,
       balanceAmount,
     };
-  }, [distance, tollgate, tripType, carType]);
+  }, [distance, tollgate, tripType, vehicleCategory]);
 
-  const handleRouteSelect = (route) => {
-    const [fromCity, toCity] = route.label.split(" to ");
-    setPickup(fromCity || "");
-    setDrop(toCity || "");
-    setDistance(route.km);
-    setTollgate(route.toll);
-    setStatusMsg("");
-  };
-
-  const buildWhatsAppUrl = (paymentNote = "Advance Pending / Direct WhatsApp Booking") => {
-    const text = [
-      "🚖 *RouteRaja Cabs - New Booking*",
+  const buildWhatsAppUrl = (paymentStatus = "WhatsApp Booking Request") => {
+    const lines = [
+      "🚖 *RouteRaja Cabs - Booking*",
       `• Name: ${customerName || "Not provided"}`,
       `• Mobile: ${customerPhone || "Not provided"}`,
       `• Pickup: ${pickup || "-"}`,
       `• Drop: ${drop || "-"}`,
+      pickupDate ? `• Pickup Date: ${pickupDate}` : null,
+      pickupTime ? `• Pickup Time: ${pickupTime}` : null,
       `• Trip Type: ${tripType}`,
-      `• Car Type: ${carType}`,
-      pickupDate ? `• Date: ${pickupDate}` : null,
-      pickupTime ? `• Time: ${pickupTime}` : null,
-      `• Distance: ${fareDetails.effectiveKm} km`,
-      `• Est. Tollgate: ₹${fareDetails.toll}`,
-      `• Driver Bata: ₹${fareDetails.driverBata}`,
-      `• *All-Inclusive Total: ₹${fareDetails.totalFare}*`,
-      `• *10% Advance: ₹${fareDetails.advanceAmount}*`,
-      `• Status: ${paymentNote}`,
+      `• Vehicle Category: ${vehicleCategory}`,
+      `• Estimated Distance: ${fareSummary.effectiveKm} km`,
+      `• Base Fare: ₹${fareSummary.baseFare}`,
+      `• Driver Bata: ₹${fareSummary.driverBata}`,
+      `• Est. Tollgate: ₹${fareSummary.toll}`,
+      `• Service Charges (Booking Fee ₹${fareSummary.platformFee} + GST ₹${fareSummary.gstFee}): ₹${fareSummary.serviceCharges}`,
+      `• *Total Amount: ₹${fareSummary.totalAmount}*`,
+      `• *10% Advance: ₹${fareSummary.advanceAmount}*`,
+      `• Status: ${paymentStatus}`,
     ]
       .filter(Boolean)
       .join("\n");
 
-    return `https://wa.me/919342297626?text=${encodeURIComponent(text)}`;
+    return `https://wa.me/919342297626?text=${encodeURIComponent(lines)}`;
   };
 
   const handleBookingSubmit = async (e) => {
@@ -92,7 +142,7 @@ export default function HomePage() {
     setStatusMsg("");
 
     if (!pickup.trim() || !drop.trim()) {
-      setStatusMsg("Please enter both Pickup and Drop locations.");
+      setStatusMsg("Please enter both Pickup Location and Drop Location.");
       return;
     }
     if (!customerPhone.trim()) {
@@ -103,8 +153,11 @@ export default function HomePage() {
     const razorpayKey = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
 
     if (!razorpayKey) {
-      window.open(buildWhatsAppUrl("Booked via WhatsApp (Razorpay keys pending)"), "_blank");
-      setStatusMsg("Booking details prepared for WhatsApp (9342297626).");
+      window.open(
+        buildWhatsAppUrl("Booked via WhatsApp (Razorpay keys pending)"),
+        "_blank"
+      );
+      setStatusMsg("Booking details sent to WhatsApp (+91 93422 97626).");
       return;
     }
 
@@ -112,7 +165,7 @@ export default function HomePage() {
       const res = await fetch("/api/razorpay", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: fareDetails.advanceAmount }),
+        body: JSON.stringify({ amount: fareSummary.advanceAmount }),
       });
 
       const data = await res.json();
@@ -133,11 +186,11 @@ export default function HomePage() {
             contact: customerPhone,
           },
           handler: function (response) {
-            const waUrl = buildWhatsAppUrl(
-              `Paid 10% Advance (₹${fareDetails.advanceAmount}) | Payment ID: ${response.razorpay_payment_id}`
+            const url = buildWhatsAppUrl(
+              `Paid 10% Advance (₹${fareSummary.advanceAmount}) | ID: ${response.razorpay_payment_id}`
             );
-            window.open(waUrl, "_blank");
-            setStatusMsg("Payment successful! Opening WhatsApp confirmation...");
+            window.open(url, "_blank");
+            setStatusMsg("Payment completed! Opening WhatsApp confirmation...");
           },
           theme: {
             color: "#f59e0b",
@@ -160,6 +213,12 @@ export default function HomePage() {
         <script src="https://checkout.razorpay.com/v1/checkout.js" async />
       )}
 
+      <datalist id="city-options">
+        {CITY_LIST.map((city) => (
+          <option key={city} value={city} />
+        ))}
+      </datalist>
+
       {/* Header */}
       <header className="bg-white text-slate-900 border-b border-slate-200 sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
@@ -174,7 +233,7 @@ export default function HomePage() {
                 RouteRaja Cabs
               </h1>
               <p className="text-xs text-slate-600">
-                Safe • Reliable • Transparent Outstation &amp; Drop Cabs
+                Outstation Drop &amp; Round Trip • 24/7 Service
               </p>
             </div>
           </div>
@@ -188,19 +247,19 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Main Content */}
+      {/* Main */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Booking Form */}
+        {/* Booking Form */}
         <section className="lg:col-span-7 bg-white text-slate-900 rounded-2xl p-5 sm:p-6 shadow-xl">
           <div className="mb-5">
             <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-amber-100 text-amber-900 px-2.5 py-1 rounded-full">
-              Instant Fare &amp; Booking
+              Auto Distance &amp; Toll Fare
             </span>
             <h2 className="text-xl sm:text-2xl font-bold mt-2">
               Instant Cab Booking &amp; Live Fare
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              Enter your route and car type to calculate all-inclusive fare and pay just 10% advance.
+              Select or type Pickup and Drop locations to auto-fill estimated KM and tollgate.
             </p>
           </div>
 
@@ -212,8 +271,9 @@ export default function HomePage() {
                 </label>
                 <input
                   type="text"
+                  list="city-options"
                   value={pickup}
-                  onChange={(e) => setPickup(e.target.value)}
+                  onChange={(e) => applyLocationChange(e.target.value, drop)}
                   placeholder="e.g. Chennai"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   required
@@ -226,8 +286,9 @@ export default function HomePage() {
                 </label>
                 <input
                   type="text"
+                  list="city-options"
                   value={drop}
-                  onChange={(e) => setDrop(e.target.value)}
+                  onChange={(e) => applyLocationChange(pickup, e.target.value)}
                   placeholder="e.g. Madurai"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   required
@@ -238,32 +299,49 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Approx Distance (KM)
+                  Pickup Date *
                 </label>
                 <input
-                  type="number"
-                  min="10"
-                  value={distance}
-                  onChange={(e) => setDistance(e.target.value)}
+                  type="date"
+                  value={pickupDate}
+                  onChange={(e) => setPickupDate(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  required
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Est. Tollgate (₹)
+                  Pickup Time *
                 </label>
                 <input
-                  type="number"
-                  min="0"
-                  value={tollgate}
-                  onChange={(e) => setTollgate(e.target.value)}
+                  type="time"
+                  value={pickupTime}
+                  onChange={(e) => setPickupTime(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  required
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Select Vehicle Category
+                </label>
+                <select
+                  value={vehicleCategory}
+                  onChange={(e) => setVehicleCategory(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                >
+                  {Object.entries(VEHICLE_CATEGORIES).map(([key, cfg]) => (
+                    <option key={key} value={key}>
+                      {cfg.label} — ₹{cfg.perKm}/km
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Trip Type
@@ -277,44 +355,32 @@ export default function HomePage() {
                   <option value="Round Trip">Round Trip</option>
                 </select>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Vehicle Type
-                </label>
-                <select
-                  value={carType}
-                  onChange={(e) => setCarType(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  <option value="Sedan">Sedan (₹14/km)</option>
-                  <option value="SUV">SUV (₹19/km)</option>
-                </select>
-              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Pickup Date
+                  Estimated Distance (KM)
                 </label>
                 <input
-                  type="date"
-                  value={pickupDate}
-                  onChange={(e) => setPickupDate(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  type="number"
+                  min="10"
+                  value={distance}
+                  onChange={(e) => setDistance(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Pickup Time
+                  Estimated Tollgate (₹)
                 </label>
                 <input
-                  type="time"
-                  value={pickupTime}
-                  onChange={(e) => setPickupTime(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  type="number"
+                  min="0"
+                  value={tollgate}
+                  onChange={(e) => setTollgate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
             </div>
@@ -359,11 +425,11 @@ export default function HomePage() {
                 type="submit"
                 className="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 px-4 rounded-xl text-sm transition cursor-pointer"
               >
-                Pay 10% Advance (₹{fareDetails.advanceAmount}) &amp; Book
+                Pay 10% Advance (₹{fareSummary.advanceAmount}) &amp; Book
               </button>
 
               <a
-                href={buildWhatsAppUrl("Quick WhatsApp Enquiry")}
+                href={buildWhatsAppUrl("Quick WhatsApp Booking")}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl text-sm text-center transition"
@@ -374,64 +440,80 @@ export default function HomePage() {
           </form>
         </section>
 
-        {/* Right Column: Fare Summary & Popular Routes */}
+        {/* Fare Breakdown & Popular Routes */}
         <aside className="lg:col-span-5 space-y-6">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
             <div className="flex items-baseline justify-between border-b border-slate-800 pb-4">
               <div>
                 <p className="text-xs uppercase tracking-wider text-slate-400">
-                  All-Inclusive Total
+                  Total Amount
                 </p>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {pickup || "Pickup"} → {drop || "Drop"} ({fareDetails.effectiveKm} km)
+                  {pickup || "Pickup"} → {drop || "Drop"} • {fareSummary.effectiveKm} km
                 </p>
               </div>
               <p className="text-3xl font-extrabold text-amber-400">
-                ₹{fareDetails.totalFare}
+                ₹{fareSummary.totalAmount}
               </p>
             </div>
 
             <div className="mt-4 space-y-2 text-sm">
               <div className="flex justify-between text-slate-300">
-                <span>Base Fare ({carType})</span>
-                <span>₹{fareDetails.baseFare}</span>
+                <span>Base Fare ({vehicleCategory})</span>
+                <span>₹{fareSummary.baseFare}</span>
               </div>
               <div className="flex justify-between text-slate-300">
                 <span>Driver Bata</span>
-                <span>₹{fareDetails.driverBata}</span>
+                <span>₹{fareSummary.driverBata}</span>
               </div>
               <div className="flex justify-between text-slate-300">
                 <span>Est. Tollgate</span>
-                <span>₹{fareDetails.toll}</span>
+                <span>₹{fareSummary.toll}</span>
               </div>
+              <div className="flex justify-between text-slate-300">
+                <span>Booking &amp; Dispatch Fee</span>
+                <span>₹{fareSummary.platformFee}</span>
+              </div>
+              <div className="flex justify-between text-slate-300">
+                <span>GST on Service Charges</span>
+                <span>₹{fareSummary.gstFee}</span>
+              </div>
+              <div className="flex justify-between text-xs font-semibold text-amber-300 border-t border-slate-800 pt-2">
+                <span>Total Service Charges (incl. GST)</span>
+                <span>₹{fareSummary.serviceCharges}</span>
+              </div>
+
               <div className="flex justify-between items-center bg-slate-800/90 rounded-xl px-3.5 py-2.5 mt-3 border border-slate-700">
-                <span className="font-semibold text-white">10% Booking Advance</span>
+                <span className="font-semibold text-white">Payable Now (10% Advance)</span>
                 <span className="text-lg font-bold text-emerald-400">
-                  ₹{fareDetails.advanceAmount}
+                  ₹{fareSummary.advanceAmount}
                 </span>
               </div>
+
               <div className="flex justify-between text-xs text-slate-400 pt-1">
                 <span>Balance after trip</span>
-                <span>₹{fareDetails.balanceAmount}</span>
+                <span>₹{fareSummary.balanceAmount}</span>
               </div>
             </div>
           </div>
 
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
             <h3 className="text-base font-bold text-white mb-3">
-              Quick Select Popular Routes:
+              Popular Routes (Auto KM &amp; Toll):
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {POPULAR_ROUTES.map((route) => (
+              {ROUTE_DATA.slice(0, 6).map((route) => (
                 <button
-                  key={route.label}
+                  key={`${route.from}-${route.to}`}
                   type="button"
-                  onClick={() => handleRouteSelect(route)}
+                  onClick={() => applyLocationChange(route.from, route.to)}
                   className="text-left bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl px-3 py-2.5 transition cursor-pointer"
                 >
-                  <p className="text-xs font-semibold text-white">{route.label}</p>
+                  <p className="text-xs font-semibold text-white">
+                    {route.from} to {route.to}
+                  </p>
                   <p className="text-[11px] text-amber-400 mt-0.5">
-                    {route.km} km • Toll ~₹{route.toll}
+                    {route.km} km • Toll ₹{route.toll}
                   </p>
                 </button>
               ))}
@@ -441,31 +523,4 @@ export default function HomePage() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-slate-900 border-t border-slate-800 text-slate-300 py-5 px-4 mt-6">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-center sm:text-left">
-          <div>
-            <span className="font-bold text-white">RouteRaja Cabs</span> • Phone / WhatsApp:{" "}
-            <a href="tel:+919342297626" className="text-amber-400 hover:underline">
-              +91 93422 97626
-            </a>
-          </div>
-          <div>
-            Email:{" "}
-            <a href="mailto:routeraja.cabs@gmail.com" className="hover:underline">
-              routeraja.cabs@gmail.com
-            </a>{" "}
-            •{" "}
-            <a
-              href="https://routerajacabs.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-amber-400 font-semibold hover:underline"
-            >
-              routerajacabs.in
-            </a>
-          </div>
-        </div>
-      </footer>
-    </div>
-  );
-}
+      <footer className="bg-slate-900 border-t border-slate
